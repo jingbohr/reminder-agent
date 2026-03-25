@@ -1,0 +1,53 @@
+name: 高管述职提醒定时任务
+
+# 触发条件：每周一上午9点（UTC时间，北京时间需要+8小时）
+# 北京时间9点 = UTC时间1点
+on:
+  schedule:
+    # 每周一凌晨1点（UTC）= 北京时间上午9点
+    - cron: '0 1 * * 1'
+
+  # 也支持手动触发
+  workflow_dispatch:
+
+jobs:
+  reminder:
+    name: 发送高管述职提醒邮件
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 发送提醒请求
+        run: |
+          echo "开始执行高管述职提醒任务"
+          echo "执行时间：$(date '+%Y-%m-%d %H:%M:%S') (UTC)"
+          echo "北京时间：$(date -d '+8 hour' '+%Y-%m-%d %H:%M:%S')"
+
+          # 发送请求到智能体API
+          response=$(curl -X POST "${{ secrets.API_URL }}" \
+            -H "Authorization: Bearer ${{ secrets.API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d '{"text": "请检查台账并发送提醒到 949044775@qq.com"}' \
+            -w "\nHTTP_STATUS:%{http_code}" \
+            -s)
+
+          # 提取HTTP状态码
+          http_status=$(echo "$response" | grep "HTTP_STATUS" | cut -d':' -f2)
+          response_body=$(echo "$response" | sed '/HTTP_STATUS/d')
+
+          echo "API响应状态码: $http_status"
+          echo "API响应内容: $response_body"
+
+          # 检查是否成功
+          if [ "$http_status" = "200" ]; then
+            echo "✅ 提醒邮件发送成功"
+            exit 0
+          else
+            echo "❌ 提醒邮件发送失败"
+            exit 1
+          fi
+
+      - name: 发送失败通知（可选）
+        if: failure()
+        run: |
+          echo "⚠️ 任务执行失败，请检查配置"
+          echo "失败时间：$(date '+%Y-%m-%d %H:%M:%S')"
